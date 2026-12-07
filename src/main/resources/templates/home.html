@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GraphQL + Thymeleaf + AJAX</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+</head>
+<body class="bg-light d-flex flex-column min-vh-100">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold text-warning" href="/home">
+            <i class="fas fa-project-diagram me-2"></i>SPRING BOOT GRAPHQL + AJAX
+        </a>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-info btn-sm" href="/graphiql" target="_blank">
+                <i class="fas fa-terminal me-1"></i>GraphiQL Explorer
+            </a>
+        </div>
+    </div>
+</nav>
+
+<main class="container my-4 flex-grow-1">
+    <div id="alertBox"></div>
+
+    <!-- Navigation Tabs -->
+    <ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active fw-semibold" id="home-tab" data-bs-toggle="tab" data-bs-target="#home-pane" type="button">
+                <i class="fas fa-home me-1"></i>Trang Home (Giá tăng dần &amp; Theo Category)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link fw-semibold" id="product-tab" data-bs-toggle="tab" data-bs-target="#product-pane" type="button">
+                <i class="fas fa-box me-1"></i>Quản lý Product (CRUD + Tìm kiếm + Phân trang)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link fw-semibold" id="category-tab" data-bs-toggle="tab" data-bs-target="#category-pane" type="button">
+                <i class="fas fa-folder me-1"></i>Quản lý Category (CRUD + Tìm kiếm + Phân trang)
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- TAB 1: HOME (PRICE ASC & BY CATEGORY) -->
+        <div class="tab-pane fade show active" id="home-pane">
+            <!-- Section 1: Products sorted by price ASC -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 fw-bold text-primary">
+                        <i class="fas fa-sort-amount-up me-2"></i>Tất cả Product có giá từ thấp đến cao
+                    </h5>
+                    <button class="btn btn-outline-primary btn-sm" onclick="loadProductsPriceAsc()">
+                        <i class="fas fa-sync-alt me-1"></i>Tải lại
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0">
+                            <thead class="table-dark">
+                            <tr>
+                                <th class="text-center" style="width:70px;">ID</th>
+                                <th>Tên Product</th>
+                                <th>Danh mục</th>
+                                <th class="text-end">Giá (Thấp $\rightarrow$ Cao)</th>
+                                <th class="text-center">Số lượng</th>
+                                <th>Mô tả</th>
+                            </tr>
+                            </thead>
+                            <tbody id="priceAscBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 2: Products by 01 Category -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold text-success">
+                        <i class="fas fa-filter me-2"></i>Lấy tất cả Product của 01 Category
+                    </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <select id="homeCategoryFilter" class="form-select form-select-sm" style="min-width: 220px;" onchange="loadProductsByCategory()">
+                            <option value="">-- Chọn Category --</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0">
+                            <thead class="table-success">
+                            <tr>
+                                <th class="text-center" style="width:70px;">ID</th>
+                                <th>Tên Product</th>
+                                <th class="text-end">Giá</th>
+                                <th class="text-center">Số lượng</th>
+                                <th>Mô tả</th>
+                            </tr>
+                            </thead>
+                            <tbody id="byCategoryBody">
+                            <tr><td colspan="5" class="text-center text-muted py-3">Vui lòng chọn 1 Category ở trên</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: PRODUCT CRUD + SEARCH + PAGINATION -->
+        <div class="tab-pane fade" id="product-pane">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold text-primary">Danh sách Product (GraphQL + AJAX)</h5>
+                    <button class="btn btn-success btn-sm fw-semibold" onclick="openProductModal()">
+                        <i class="fas fa-plus me-1"></i>Thêm Product
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-5">
+                            <input type="text" id="prodKeyword" class="form-control" placeholder="Tìm theo tên product...">
+                        </div>
+                        <div class="col-md-2">
+                            <select id="prodPageSize" class="form-select" onchange="loadProductsPage(0)">
+                                <option value="3">3 / trang</option>
+                                <option value="5" selected>5 / trang</option>
+                                <option value="10">10 / trang</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary w-100" onclick="loadProductsPage(0)">
+                                <i class="fas fa-search me-1"></i>Tìm
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle">
+                            <thead class="table-dark">
+                            <tr>
+                                <th class="text-center" style="width:65px;">ID</th>
+                                <th>Tên Product</th>
+                                <th>Danh mục</th>
+                                <th class="text-end">Giá</th>
+                                <th class="text-center">SL</th>
+                                <th>Mô tả</th>
+                                <th class="text-center" style="width:120px;">Thao tác</th>
+                            </tr>
+                            </thead>
+                            <tbody id="prodCrudBody"></tbody>
+                        </table>
+                    </div>
+                    <nav><ul class="pagination pagination-sm justify-content-center mb-0" id="prodPagination"></ul></nav>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: CATEGORY CRUD + SEARCH + PAGINATION -->
+        <div class="tab-pane fade" id="category-pane">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold text-primary">Danh sách Category (GraphQL + AJAX)</h5>
+                    <button class="btn btn-success btn-sm fw-semibold" onclick="openCategoryModal()">
+                        <i class="fas fa-plus me-1"></i>Thêm Category
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-5">
+                            <input type="text" id="cateKeyword" class="form-control" placeholder="Tìm theo tên category...">
+                        </div>
+                        <div class="col-md-2">
+                            <select id="catePageSize" class="form-select" onchange="loadCategoriesPage(0)">
+                                <option value="3">3 / trang</option>
+                                <option value="5" selected>5 / trang</option>
+                                <option value="10">10 / trang</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary w-100" onclick="loadCategoriesPage(0)">
+                                <i class="fas fa-search me-1"></i>Tìm
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle">
+                            <thead class="table-dark">
+                            <tr>
+                                <th class="text-center" style="width:75px;">ID</th>
+                                <th>Tên Category</th>
+                                <th>Hình ảnh (URL / Tên file)</th>
+                                <th class="text-center" style="width:120px;">Thao tác</th>
+                            </tr>
+                            </thead>
+                            <tbody id="cateCrudBody"></tbody>
+                        </table>
+                    </div>
+                    <nav><ul class="pagination pagination-sm justify-content-center mb-0" id="catePagination"></ul></nav>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Modal Product -->
+<div class="modal fade" id="productModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="productForm">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title" id="productModalTitle">Thêm Product</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="p_id">
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Tên Product *</label>
+                        <input type="text" id="p_title" class="form-control" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Category *</label>
+                        <select id="p_categoryId" class="form-select" required></select>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Giá *</label>
+                            <input type="number" step="0.01" id="p_price" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Số lượng *</label>
+                            <input type="number" id="p_quantity" class="form-control" value="10" required>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Images (Tên file / URL)</label>
+                        <input type="text" id="p_images" class="form-control" placeholder="product.jpg">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Mô tả</label>
+                        <textarea id="p_desc" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Lưu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Category -->
+<div class="modal fade" id="categoryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="categoryForm">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title" id="categoryModalTitle">Thêm Category</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="c_id">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Tên Category *</label>
+                        <input type="text" id="c_name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Hình ảnh (Tên file / URL)</label>
+                        <input type="text" id="c_images" class="form-control" placeholder="category.png">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Lưu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<footer class="bg-white border-top text-center py-3 text-muted small">
+    © 2026 HCMUTE - Bài tập 08: GraphQL API + Thymeleaf + AJAX | SV: Nguyễn Hoài Hảo
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    function graphqlRequest(query, variables = {}, callback) {
+        $.ajax({
+            url: '/graphql',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ query: query, variables: variables }),
+            success: function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    showAlert(res.errors[0].message, 'danger');
+                } else {
+                    callback(res.data);
+                }
+            },
+            error: function () {
+                showAlert('Lỗi kết nối GraphQL server!', 'danger');
+            }
+        });
+    }
+
+    function showAlert(msg, type = 'success') {
+        $('#alertBox').html(
+            `<div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                ${msg}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>`
+        );
+    }
+
+    // 1. Load Products Price ASC
+    function loadProductsPriceAsc() {
+        const query = `query { productsOrderByPriceAsc { id title price quantity desc category { id name } } }`;
+        graphqlRequest(query, {}, function (data) {
+            const list = data.productsOrderByPriceAsc || [];
+            let html = '';
+            if (list.length === 0) {
+                html = '<tr><td colspan="6" class="text-center text-muted">Chưa có dữ liệu</td></tr>';
+            } else {
+                list.forEach(p => {
+                    html += `<tr>
+                        <td class="text-center fw-bold">${p.id}</td>
+                        <td class="fw-semibold">${p.title}</td>
+                        <td><span class="badge bg-info text-dark">${p.category ? p.category.name : 'N/A'}</span></td>
+                        <td class="text-end fw-bold text-danger">${Number(p.price).toLocaleString('vi-VN')} đ</td>
+                        <td class="text-center">${p.quantity}</td>
+                        <td>${p.desc || ''}</td>
+                    </tr>`;
+                });
+            }
+            $('#priceAscBody').html(html);
+        });
+    }
+
+    // 2. Load All Categories for dropdowns
+    function loadAllCategoriesDropdown() {
+        const query = `query { allCategories { id name } }`;
+        graphqlRequest(query, {}, function (data) {
+            const list = data.allCategories || [];
+            let optsFilter = '<option value="">-- Chọn Category --</option>';
+            let optsForm = '';
+            list.forEach(c => {
+                optsFilter += `<option value="${c.id}">${c.name}</option>`;
+                optsForm += `<option value="${c.id}">${c.name}</option>`;
+            });
+            const cur = $('#homeCategoryFilter').val();
+            $('#homeCategoryFilter').html(optsFilter);
+            if (cur) $('#homeCategoryFilter').val(cur);
+            $('#p_categoryId').html(optsForm);
+        });
+    }
+
+    // 3. Load Products By 01 Category
+    function loadProductsByCategory() {
+        const categoryId = $('#homeCategoryFilter').val();
+        if (!categoryId) {
+            $('#byCategoryBody').html('<tr><td colspan="5" class="text-center text-muted py-3">Vui lòng chọn 1 Category ở trên</td></tr>');
+            return;
+        }
+        const query = `query($cid: ID!) { productsByCategory(categoryId: $cid) { id title price quantity desc } }`;
+        graphqlRequest(query, { cid: categoryId }, function (data) {
+            const list = data.productsByCategory || [];
+            let html = '';
+            if (list.length === 0) {
+                html = '<tr><td colspan="5" class="text-center text-muted">Category này chưa có sản phẩm nào</td></tr>';
+            } else {
+                list.forEach(p => {
+                    html += `<tr>
+                        <td class="text-center fw-bold">${p.id}</td>
+                        <td class="fw-semibold">${p.title}</td>
+                        <td class="text-end fw-bold">${Number(p.price).toLocaleString('vi-VN')} đ</td>
+                        <td class="text-center">${p.quantity}</td>
+                        <td>${p.desc || ''}</td>
+                    </tr>`;
+                });
+            }
+            $('#byCategoryBody').html(html);
+        });
+    }
+
+    // 4. Product CRUD + Search + Pagination
+    let currentProdPage = 0;
+    function loadProductsPage(page) {
+        currentProdPage = page;
+        const keyword = $('#prodKeyword').val();
+        const size = parseInt($('#prodPageSize').val());
+        const query = `
+            query($kw: String, $p: Int, $s: Int) {
+                productsPage(keyword: $kw, page: $p, size: $s) {
+                    content { id title price quantity desc images category { id name } }
+                    totalPages totalElements number size
+                }
+            }`;
+        graphqlRequest(query, { kw: keyword, p: page, s: size }, function (data) {
+            const pageData = data.productsPage;
+            const list = pageData.content || [];
+            let html = '';
+            if (list.length === 0) {
+                html = '<tr><td colspan="7" class="text-center text-muted">Không tìm thấy sản phẩm</td></tr>';
+            } else {
+                list.forEach(p => {
+                    html += `<tr>
+                        <td class="text-center fw-bold">${p.id}</td>
+                        <td class="fw-semibold">${p.title}</td>
+                        <td><span class="badge bg-info text-dark">${p.category ? p.category.name : 'N/A'}</span></td>
+                        <td class="text-end">${Number(p.price).toLocaleString('vi-VN')} đ</td>
+                        <td class="text-center">${p.quantity}</td>
+                        <td>${p.desc || ''}</td>
+                        <td class="text-center">
+                            <button class="btn btn-outline-warning btn-sm me-1" onclick="editProduct(${p.id})"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+                });
+            }
+            $('#prodCrudBody').html(html);
+            renderPagination('#prodPagination', pageData.totalPages, pageData.number, 'loadProductsPage');
+        });
+    }
+
+    function openProductModal() {
+        $('#productModalTitle').text('Thêm Product');
+        $('#productForm')[0].reset();
+        $('#p_id').val('');
+        loadAllCategoriesDropdown();
+        new bootstrap.Modal(document.getElementById('productModal')).show();
+    }
+
+    function editProduct(id) {
+        loadAllCategoriesDropdown();
+        const query = `query($id: ID!) { productById(id: $id) { id title price quantity desc images category { id } } }`;
+        graphqlRequest(query, { id: id }, function (data) {
+            const p = data.productById;
+            if (p) {
+                $('#productModalTitle').text('Cập nhật Product');
+                $('#p_id').val(p.id);
+                $('#p_title').val(p.title);
+                $('#p_price').val(p.price);
+                $('#p_quantity').val(p.quantity);
+                $('#p_images').val(p.images || '');
+                $('#p_desc').val(p.desc || '');
+                setTimeout(() => { if (p.category) $('#p_categoryId').val(p.category.id); }, 150);
+                new bootstrap.Modal(document.getElementById('productModal')).show();
+            }
+        });
+    }
+
+    $('#productForm').submit(function (e) {
+        e.preventDefault();
+        const id = $('#p_id').val();
+        const input = {
+            title: $('#p_title').val(),
+            price: parseFloat($('#p_price').val()),
+            quantity: parseInt($('#p_quantity').val()),
+            images: $('#p_images').val(),
+            desc: $('#p_desc').val(),
+            categoryId: $('#p_categoryId').val()
+        };
+        const mutation = id
+            ? `mutation($id: ID!, $in: ProductInput!) { updateProduct(id: $id, input: $in) { id title } }`
+            : `mutation($in: ProductInput!) { createProduct(input: $in) { id title } }`;
+        const vars = id ? { id: id, in: input } : { in: input };
+        graphqlRequest(mutation, vars, function () {
+            bootstrap.Modal.getInstance(document.getElementById('productModal')).hide();
+            showAlert(id ? 'Cập nhật Product thành công!' : 'Thêm Product thành công!');
+            loadProductsPage(currentProdPage);
+            loadProductsPriceAsc();
+            loadProductsByCategory();
+        });
+    });
+
+    function deleteProduct(id) {
+        if (!confirm('Xóa Product ID ' + id + '?')) return;
+        const mutation = `mutation($id: ID!) { deleteProduct(id: $id) }`;
+        graphqlRequest(mutation, { id: id }, function () {
+            showAlert('Đã xóa Product!');
+            loadProductsPage(currentProdPage);
+            loadProductsPriceAsc();
+            loadProductsByCategory();
+        });
+    }
+
+    // 5. Category CRUD + Search + Pagination
+    let currentCatePage = 0;
+    function loadCategoriesPage(page) {
+        currentCatePage = page;
+        const keyword = $('#cateKeyword').val();
+        const size = parseInt($('#catePageSize').val());
+        const query = `
+            query($kw: String, $p: Int, $s: Int) {
+                categoriesPage(keyword: $kw, page: $p, size: $s) {
+                    content { id name images }
+                    totalPages totalElements number size
+                }
+            }`;
+        graphqlRequest(query, { kw: keyword, p: page, s: size }, function (data) {
+            const pageData = data.categoriesPage;
+            const list = pageData.content || [];
+            let html = '';
+            if (list.length === 0) {
+                html = '<tr><td colspan="4" class="text-center text-muted">Không tìm thấy Category</td></tr>';
+            } else {
+                list.forEach(c => {
+                    html += `<tr>
+                        <td class="text-center fw-bold">${c.id}</td>
+                        <td class="fw-semibold">${c.name}</td>
+                        <td>${c.images || ''}</td>
+                        <td class="text-center">
+                            <button class="btn btn-outline-warning btn-sm me-1" onclick="editCategory(${c.id})"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-outline-danger btn-sm" onclick="deleteCategory(${c.id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+                });
+            }
+            $('#cateCrudBody').html(html);
+            renderPagination('#catePagination', pageData.totalPages, pageData.number, 'loadCategoriesPage');
+        });
+    }
+
+    function openCategoryModal() {
+        $('#categoryModalTitle').text('Thêm Category');
+        $('#categoryForm')[0].reset();
+        $('#c_id').val('');
+        new bootstrap.Modal(document.getElementById('categoryModal')).show();
+    }
+
+    function editCategory(id) {
+        const query = `query($id: ID!) { categoryById(id: $id) { id name images } }`;
+        graphqlRequest(query, { id: id }, function (data) {
+            const c = data.categoryById;
+            if (c) {
+                $('#categoryModalTitle').text('Cập nhật Category');
+                $('#c_id').val(c.id);
+                $('#c_name').val(c.name);
+                $('#c_images').val(c.images || '');
+                new bootstrap.Modal(document.getElementById('categoryModal')).show();
+            }
+        });
+    }
+
+    $('#categoryForm').submit(function (e) {
+        e.preventDefault();
+        const id = $('#c_id').val();
+        const input = { name: $('#c_name').val(), images: $('#c_images').val() };
+        const mutation = id
+            ? `mutation($id: ID!, $in: CategoryInput!) { updateCategory(id: $id, input: $in) { id name } }`
+            : `mutation($in: CategoryInput!) { createCategory(input: $in) { id name } }`;
+        const vars = id ? { id: id, in: input } : { in: input };
+        graphqlRequest(mutation, vars, function () {
+            bootstrap.Modal.getInstance(document.getElementById('categoryModal')).hide();
+            showAlert(id ? 'Cập nhật Category thành công!' : 'Thêm Category thành công!');
+            loadCategoriesPage(currentCatePage);
+            loadAllCategoriesDropdown();
+        });
+    });
+
+    function deleteCategory(id) {
+        if (!confirm('Xóa Category ID ' + id + '?')) return;
+        const mutation = `mutation($id: ID!) { deleteCategory(id: $id) }`;
+        graphqlRequest(mutation, { id: id }, function () {
+            showAlert('Đã xóa Category!');
+            loadCategoriesPage(currentCatePage);
+            loadAllCategoriesDropdown();
+        });
+    }
+
+    function renderPagination(selector, totalPages, current, fnName) {
+        let html = '';
+        if (totalPages > 1) {
+            for (let i = 0; i < totalPages; i++) {
+                html += `<li class="page-item ${i === current ? 'active' : ''}">
+                    <a class="page-link" href="javascript:void(0)" onclick="${fnName}(${i})">${i + 1}</a>
+                </li>`;
+            }
+        }
+        $(selector).html(html);
+    }
+
+    $(document).ready(function () {
+        loadProductsPriceAsc();
+        loadAllCategoriesDropdown();
+        loadProductsPage(0);
+        loadCategoriesPage(0);
+    });
+</script>
+</body>
+</html>
